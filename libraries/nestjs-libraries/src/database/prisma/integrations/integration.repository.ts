@@ -801,7 +801,7 @@ export class IntegrationRepository {
     });
   }
 
-  // Removing a Google channel (erase=true) erases what the platform gave us (tokens, ids, name,
+  // Removing a YouTube channel (erase=true) erases what the platform gave us (tokens, ids, name,
   // picture, links to the published posts) right away instead of keeping it
   // for a later reconnect - required by the YouTube API Services policies.
   async deleteChannel(org: string, id: string, erase = false) {
@@ -880,7 +880,9 @@ export class IntegrationRepository {
       },
       data: {
         name: hash(integration.name),
-        internalId: hash(integration.internalId),
+        // salted with the row id: the same channel can be connected and
+        // erased more than once, and (organizationId, internalId) is unique
+        internalId: hash(`${integration.id}:${integration.internalId}`),
         rootInternalId: integration.rootInternalId
           ? hash(integration.rootInternalId)
           : null,

@@ -406,7 +406,7 @@ export class IntegrationService {
       org,
       id
     );
-    // providers that can revoke their grant (Google) also have the channel's
+    // providers that can revoke their grant (YouTube) also have the channel's
     // data erased; the others keep the soft delete that lets a reconnect
     // restore the channel's settings
     const erase = !!(

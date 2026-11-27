@@ -156,27 +156,6 @@ export class GmbProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
-  // Google API policies: revoke the grant as soon as the user removes the
-  // channel, and treat invalid_grant on refresh as a revocation.
-  async revokeToken(accessToken: string, refreshToken?: string) {
-    await fetch('https://oauth2.googleapis.com/revoke', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token: refreshToken || accessToken }),
-    });
-  }
-
-  isAccessRevoked(err: any) {
-    // invalid_rapt is a Workspace re-authentication policy, not a revocation
-    if (err?.response?.data?.error_subtype === 'invalid_rapt') {
-      return false;
-    }
-    return (
-      err?.response?.data?.error === 'invalid_grant' ||
-      `${err?.message || ''}`.includes('invalid_grant')
-    );
-  }
-
   async generateAuthUrl() {
     const state = makeSecureId(7);
     const { client } = clientAndGmb();
