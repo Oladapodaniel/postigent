@@ -7,9 +7,11 @@ import {
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { TemporalService } from 'nestjs-temporal-core';
+import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 
 @Injectable()
 export class RefreshIntegrationService {
+  private _storage = UploadFactory.createStorage();
   constructor(
     private _integrationManager: IntegrationManager,
     @Inject(forwardRef(() => IntegrationService))
@@ -27,12 +29,12 @@ export class RefreshIntegrationService {
       return false as const;
     }
 
-    await this._integrationService.createOrUpdateIntegration(
+    const saved = await this._integrationService.createOrUpdateIntegration(
       undefined,
       !!socialProvider.oneTimeToken,
       integration.organizationId,
-      integration.name,
-      integration.picture!,
+      (socialProvider.refreshProfile && refresh.name) || integration.name,
+      (socialProvider.refreshProfile && refresh.picture) || integration.picture!,
       'social',
       integration.internalId,
       integration.providerIdentifier,
@@ -40,6 +42,15 @@ export class RefreshIntegrationService {
       refresh.refreshToken,
       refresh.expiresIn
     );
+
+    // the fresh picture was stored as a new file: drop the previous copy
+    if (
+      socialProvider.refreshProfile &&
+      integration.picture &&
+      saved?.picture !== integration.picture
+    ) {
+      await this._storage.removeFile(integration.picture).catch(() => {});
+    }
 
     return refresh;
   }
@@ -86,6 +97,16 @@ export class RefreshIntegrationService {
         console.error(
           `Could not refresh ${integration.providerIdentifier} integration ${integration.id}`,
           refreshError?.response?.data || refreshError?.message || refreshError
+        );
+      }
+
+      // The user revoked access on the platform itself (e.g. Google account
+      // permissions): erase the stored data now rather than keeping it until
+      // a reconnect that may never come.
+      if (socialProvider.isAccessRevoked?.(refreshError)) {
+        await this._integrationService.eraseRevokedChannel(
+          integration.organizationId,
+          integration.id
         );
       }
 

@@ -328,6 +328,10 @@ export class IntegrationService {
     );
   }
 
+  async eraseRevokedChannel(org: string, id: string) {
+    return this._integrationRepository.deleteChannel(org, id, true);
+  }
+
   async refreshNeeded(org: string, id: string) {
     return this._integrationRepository.refreshNeeded(org, id);
   }
@@ -398,7 +402,44 @@ export class IntegrationService {
   }
 
   async deleteChannel(org: string, id: string) {
-    return this._integrationRepository.deleteChannel(org, id);
+    const integration = await this._integrationRepository.getIntegrationById(
+      org,
+      id
+    );
+    // providers that can revoke their grant (Google) also have the channel's
+    // data erased; the others keep the soft delete that lets a reconnect
+    // restore the channel's settings
+    const erase = !!(
+      integration &&
+      this._integrationManager.getSocialIntegration(
+        integration.providerIdentifier
+      )?.revokeToken
+    );
+
+    if (integration && !integration.deletedAt && erase) {
+      await this.revokeToken(
+        integration.providerIdentifier,
+        integration.token,
+        integration.refreshToken
+      );
+    }
+
+    return this._integrationRepository.deleteChannel(org, id, erase);
+  }
+
+  // Best effort: a platform that is down must not block removing the channel.
+  async revokeToken(
+    providerIdentifier: string,
+    token: string,
+    refreshToken?: string | null
+  ) {
+    try {
+      await this._integrationManager
+        .getSocialIntegration(providerIdentifier)
+        ?.revokeToken?.(token, refreshToken || undefined);
+    } catch (err) {
+      console.error(`Could not revoke ${providerIdentifier} token`, err);
+    }
   }
 
   async disableIntegrations(org: string, totalChannels: number) {
@@ -454,6 +495,14 @@ export class IntegrationService {
       token: getIntegrationInformation.access_token,
       profile: getIntegrationInformation.username,
     });
+
+    // the workflow started right after the OAuth step exits while the channel
+    // is still between steps, so start it again now that it is complete
+    await this._refreshIntegrationService
+      .startRefreshWorkflow(org, id, provider)
+      .catch((err) => {
+        console.error('Could not start refresh workflow', err);
+      });
 
     return { success: true };
   }

@@ -184,6 +184,15 @@ export interface SocialProvider
   convertToJPEG?: boolean;
   stripLinks?: () => boolean;
   refreshCron?: boolean;
+  // Store the name / picture returned by reConnect on every token refresh, so
+  // the platform's data is never older than the refresh interval.
+  refreshProfile?: boolean;
+  // Revokes the grant on the platform when the user removes the channel or
+  // deletes their account.
+  revokeToken?(accessToken: string, refreshToken?: string): Promise<void>;
+  // True when a refresh failed because the user revoked access on the
+  // platform: the channel's stored data is then erased right away.
+  isAccessRevoked?(err: any): boolean;
   refreshErrorMessage?(err: any): string | undefined;
   dto?: any;
   maxLength: (additionalSettings?: any, settings?: any) => number;

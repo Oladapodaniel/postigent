@@ -7,6 +7,7 @@ import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 
 @Injectable()
 export class UsersService {
@@ -14,7 +15,8 @@ export class UsersService {
     private _usersRepository: UsersRepository,
     private _organizationRepository: OrganizationRepository,
     private _integrationRepository: IntegrationRepository,
-    private _notificationService: NotificationService
+    private _notificationService: NotificationService,
+    private _integrationManager: IntegrationManager
   ) {}
 
   private readonly _logger = new Logger(UsersService.name);
@@ -130,6 +132,25 @@ export class UsersService {
             await this._organizationRepository.deleteTeamMember(
               org.id,
               member.user.id
+            );
+          }
+        }
+
+        // revoke the grants on the platforms before the tokens are erased
+        const integrations =
+          await this._integrationRepository.getIntegrationsForAccount(org.id);
+        for (const integration of integrations) {
+          try {
+            await this._integrationManager
+              .getSocialIntegration(integration.providerIdentifier)
+              ?.revokeToken?.(
+                integration.token,
+                integration.refreshToken || undefined
+              );
+          } catch (err) {
+            this._logger.error(
+              `Could not revoke ${integration.providerIdentifier} token`,
+              err
             );
           }
         }

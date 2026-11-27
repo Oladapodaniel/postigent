@@ -801,25 +801,108 @@ export class IntegrationRepository {
     });
   }
 
-  deleteChannel(org: string, id: string) {
-    return this._integration.model.integration.update({
-      select: {
-        id: true,
-      },
+  // Removing a Google channel (erase=true) erases what the platform gave us (tokens, ids, name,
+  // picture, links to the published posts) right away instead of keeping it
+  // for a later reconnect - required by the YouTube API Services policies.
+  async deleteChannel(org: string, id: string, erase = false) {
+    if (!erase) {
+      return this._integration.model.integration.update({
+        select: {
+          id: true,
+        },
+        where: {
+          id,
+          organizationId: org,
+        },
+        data: {
+          deletedAt: new Date(),
+        },
+      });
+    }
+
+    const integration = await this._integration.model.integration.findFirst({
       where: {
         id,
         organizationId: org,
       },
-      data: {
-        deletedAt: new Date(),
-      },
     });
+
+    if (integration && !this.isErased(integration)) {
+      await this.eraseIntegration(integration);
+    }
+
+    return { id };
   }
 
-  async deleteIntegrationsForAccount(org: string) {
+  async getIntegrationsForAccount(org: string) {
+    const integrations = await this._integration.model.integration.findMany({
+      select: {
+        providerIdentifier: true,
+        token: true,
+        refreshToken: true,
+        deletedAt: true,
+      },
+      // soft-deleted channels still hold their real tokens
+      where: {
+        organizationId: org,
+      },
+    });
+
+    return integrations.filter((p) => !this.isErased(p));
+  }
+
+  // eraseIntegration replaces the token with its md5 hash
+  private isErased(integration: { deletedAt: Date | null; token: string }) {
+    return (
+      !!integration.deletedAt && /^[0-9a-f]{32}$/.test(integration.token)
+    );
+  }
+
+  // md5 is deterministic, so a hashed rootInternalId can still be matched
+  // by checkPreviousConnections when the same channel is connected again.
+  private async eraseIntegration(integration: Integration) {
     const hash = (value: string) =>
       createHash('md5').update(value).digest('hex');
 
+    await this._posts.model.post.updateMany({
+      where: {
+        integrationId: integration.id,
+      },
+      data: {
+        releaseId: null,
+        releaseURL: null,
+      },
+    });
+
+    await this._integration.model.integration.update({
+      where: {
+        id: integration.id,
+      },
+      data: {
+        name: hash(integration.name),
+        internalId: hash(integration.internalId),
+        rootInternalId: integration.rootInternalId
+          ? hash(integration.rootInternalId)
+          : null,
+        token: hash(integration.token),
+        refreshToken: integration.refreshToken
+          ? hash(integration.refreshToken)
+          : null,
+        profile: integration.profile ? hash(integration.profile) : null,
+        customInstanceDetails: integration.customInstanceDetails
+          ? hash(integration.customInstanceDetails)
+          : null,
+        picture: null,
+        deletedAt: integration.deletedAt || new Date(),
+      },
+    });
+
+    if (integration.picture) {
+      await this.storage.removeFile(integration.picture).catch(() => {});
+    }
+  }
+
+  async deleteIntegrationsForAccount(org: string) {
     await this._posts.model.post.updateMany({
       where: {
         organizationId: org,
@@ -836,32 +919,10 @@ export class IntegrationRepository {
       },
     });
 
-    // md5 is deterministic, so a hashed rootInternalId can still be matched
-    // by checkPreviousConnections when the same channel is connected again
-    // from a new account.
-    for (const integration of integrations) {
-      await this._integration.model.integration.update({
-        where: {
-          id: integration.id,
-        },
-        data: {
-          name: hash(integration.name),
-          internalId: hash(integration.internalId),
-          rootInternalId: integration.rootInternalId
-            ? hash(integration.rootInternalId)
-            : null,
-          token: hash(integration.token),
-          refreshToken: integration.refreshToken
-            ? hash(integration.refreshToken)
-            : null,
-          profile: integration.profile ? hash(integration.profile) : null,
-          customInstanceDetails: integration.customInstanceDetails
-            ? hash(integration.customInstanceDetails)
-            : null,
-          picture: null,
-          deletedAt: integration.deletedAt || new Date(),
-        },
-      });
+    for (const integration of integrations.filter(
+      (p) => !this.isErased(p)
+    )) {
+      await this.eraseIntegration(integration);
     }
   }
 
