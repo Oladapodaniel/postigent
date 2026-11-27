@@ -217,6 +217,9 @@ export class IntegrationRepository {
     }
 
     return this._integration.model.integration.update({
+      select: {
+        id: true,
+      },
       where: {
         ...(existing ? { id: existing.id } : { id }),
       },
@@ -801,7 +804,7 @@ export class IntegrationRepository {
     });
   }
 
-  // Removing a YouTube channel (erase=true) erases what the platform gave us (tokens, ids, name,
+  // Removing a Google channel (erase=true) erases what the platform gave us (tokens, ids, name,
   // picture, links to the published posts) right away instead of keeping it
   // for a later reconnect - required by the YouTube API Services policies.
   async deleteChannel(org: string, id: string, erase = false) {

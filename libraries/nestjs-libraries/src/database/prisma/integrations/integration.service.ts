@@ -406,7 +406,7 @@ export class IntegrationService {
       org,
       id
     );
-    // providers that can revoke their grant (YouTube) also have the channel's
+    // providers that can revoke their grant (Google) also have the channel's
     // data erased; the others keep the soft delete that lets a reconnect
     // restore the channel's settings
     const erase = !!(
@@ -486,7 +486,7 @@ export class IntegrationService {
       org,
       String(getIntegrationInformation.id)
     );
-    await this._integrationRepository.updateIntegration(id, {
+    const saved = await this._integrationRepository.updateIntegration(id, {
       picture: getIntegrationInformation.picture,
       internalId: String(getIntegrationInformation.id),
       organizationId: org,
@@ -496,10 +496,22 @@ export class IntegrationService {
       profile: getIntegrationInformation.username,
     });
 
+    // Reconnecting a channel that already exists moves the new login onto
+    // that channel and soft deletes this temporary one. For providers that
+    // erase on delete, erase the temporary copy too (no revoke: the grant is
+    // now used by the surviving channel).
+    if (saved.id !== id && provider.revokeToken) {
+      await this._integrationRepository
+        .deleteChannel(org, id, true)
+        .catch((err) => {
+          console.error('Could not erase the temporary channel', err);
+        });
+    }
+
     // the workflow started right after the OAuth step exits while the channel
     // is still between steps, so start it again now that it is complete
     await this._refreshIntegrationService
-      .startRefreshWorkflow(org, id, provider)
+      .startRefreshWorkflow(org, saved.id, provider)
       .catch((err) => {
         console.error('Could not start refresh workflow', err);
       });
