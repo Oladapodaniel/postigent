@@ -56,7 +56,7 @@ export const getMcpConnectorUrl = (
         btoa(JSON.stringify({ url: getMcpOauthUrl(mcpBase) }))
       )}`;
     case 'Grok Bot':
-      return 'https://grok.com';
+      return 'https://grok.com/connectors';
   }
 };
 
@@ -87,7 +87,7 @@ export const getMcpConnectorHint = (
     case 'Grok Bot':
       return [
         'connector_hint_grok',
-        'Paste the Grok Bot instructions (pick Grok Bot as the client) into the chat.',
+        'Choose "New Connector", then "Custom", name it Postigent and paste the connector URL. Grok then asks you to sign in to Postigent.',
       ];
   }
 };

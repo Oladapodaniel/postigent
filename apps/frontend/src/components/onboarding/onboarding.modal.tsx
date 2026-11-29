@@ -452,7 +452,7 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
               'The fastest way: add Postigent with one click, you will be asked to sign in'
             )}
         </div>
-        {!!connector.hint && agent !== 'Grok Bot' && (
+        {!!connector.hint && (
           <div className="text-[12px] mt-[6px] break-all">
             {getMcpOauthUrl(mcpBase)}
           </div>
