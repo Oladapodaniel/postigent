@@ -21,7 +21,10 @@ import {
   McpAuth,
   McpClient,
   mcpClients,
-  mcpConnectorUrls,
+  getMcpConnectorUrl,
+  getMcpConnectorHint,
+  getMcpOauthUrl,
+  isWebLink,
 } from '@gitroom/frontend/components/public-api/public.component';
 import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
 
@@ -300,7 +303,7 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
   const { config, hint } =
     agent === apiTab
       ? { config: '', hint: '' }
-      : getMcpConfig(agent, auth, mcpBase, apiKey);
+      : getMcpConfig(agent, auth, mcpBase, apiKey, backendUrl);
 
   const maskedConfig =
     revealed || auth === 'oauth' || !apiKey
@@ -313,22 +316,26 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
   const connector =
     agent === 'Claude' && officialConnectors
       ? {
-          href: mcpConnectorUrls.Claude,
+          href: getMcpConnectorUrl('Claude', mcpBase),
+          hint: getMcpConnectorHint('Claude'),
           label: t('add_to_claude', 'Add to Claude'),
         }
       : agent === 'ChatGPT' && officialConnectors
       ? {
-          href: mcpConnectorUrls.ChatGPT,
+          href: getMcpConnectorUrl('ChatGPT', mcpBase),
+          hint: getMcpConnectorHint('ChatGPT'),
           label: t('add_to_chatgpt', 'Add to ChatGPT'),
         }
       : agent === 'Cursor' && officialConnectors
       ? {
-          href: mcpConnectorUrls.Cursor,
+          href: getMcpConnectorUrl('Cursor', mcpBase),
+          hint: getMcpConnectorHint('Cursor'),
           label: t('add_to_cursor', 'Add to Cursor'),
         }
       : agent === 'Grok Bot' && officialConnectors
       ? {
-          href: mcpConnectorUrls['Grok Bot'],
+          href: getMcpConnectorUrl('Grok Bot', mcpBase),
+          hint: getMcpConnectorHint('Grok Bot'),
           label: t('add_to_grok_bot', 'Add to Grok Bot'),
         }
       : null;
@@ -438,22 +445,23 @@ const OnboardingStep2: FC<{ onBack: () => void; onNext: () => void }> = ({
           {t('connector', 'Connector')}
         </div>
         <div className="text-[13px] text-customColor18 mt-[2px]">
-          {isSelfHosted
-            ? t(
-                'connector_self_hosted_description',
-                'The official connector works with self-hosted Postigent too. When asked to sign in, choose "Use self-hosted" and enter {{url}} with your API key.',
-                { url: mcpBase, interpolation: { escapeValue: false } }
-              )
+          {connector.hint
+            ? t(connector.hint[0], connector.hint[1])
             : t(
-                'connector_onboarding_description',
-                'The fastest way: add Postigent with one click, you will be asked to sign in'
-              )}
+              'connector_onboarding_description',
+              'The fastest way: add Postigent with one click, you will be asked to sign in'
+            )}
         </div>
+        {!!connector.hint && agent !== 'Grok Bot' && (
+          <div className="text-[12px] mt-[6px] break-all">
+            {getMcpOauthUrl(mcpBase)}
+          </div>
+        )}
       </div>
       <a
         className="cursor-pointer px-[24px] h-[44px] bg-[#D9480F] hover:bg-[#CB4E20] text-white transition-colors rounded-[8px] text-[14px] font-[600] flex items-center gap-[8px] shrink-0"
         href={connector.href}
-        target="_blank"
+        target={isWebLink(connector.href) ? '_blank' : undefined}
       >
         <McpClientIcon client={agent} size={18} />
         {connector.label}
