@@ -669,6 +669,20 @@ export class IntegrationRepository {
     });
   }
 
+  // what deleting a channel needs to decide how, without its tokens
+  getChannelForDelete(org: string, id: string) {
+    return this._integration.model.integration.findFirst({
+      select: {
+        providerIdentifier: true,
+        deletedAt: true,
+      },
+      where: {
+        organizationId: org,
+        id,
+      },
+    });
+  }
+
   async getIntegrationById(org: string, id: string) {
     return this.decryptTokens(
       await this._integration.model.integration.findFirst({
@@ -1034,7 +1048,7 @@ export class IntegrationRepository {
       },
     });
 
-    if (integration && !this.isErased(integration)) {
+    if (integration && !(await this.isErased(integration))) {
       await this.eraseIntegration(integration);
     }
 
@@ -1055,19 +1069,39 @@ export class IntegrationRepository {
       },
     });
 
-    // the tokens are handed to the platforms to revoke the grants
-    return Promise.all(
-      integrations
-        .filter((p) => !this.isErased(p))
-        .map((p) => this.decryptTokens(p))
-    );
+    // the tokens are handed to the platforms to revoke the grants; revoking
+    // is best effort, a row that cannot be decrypted is skipped instead of
+    // failing the account deletion
+    const plain = [];
+    for (const integration of integrations) {
+      if (await this.isErased(integration)) {
+        continue;
+      }
+      const decrypted = await this.decryptTokens(integration).catch((err) => {
+        console.error('Could not decrypt the tokens to revoke them', err);
+        return null;
+      });
+      if (decrypted) {
+        plain.push(decrypted);
+      }
+    }
+
+    return plain;
   }
 
-  // eraseIntegration replaces the token with its md5 hash
-  private isErased(integration: { deletedAt: Date | null; token: string }) {
-    return (
-      !!integration.deletedAt && /^[0-9a-f]{32}$/.test(integration.token)
-    );
+  // eraseIntegration replaces the token with its md5 hash (which the token
+  // encryption may have encrypted since)
+  private async isErased(integration: {
+    deletedAt: Date | null;
+    token: string;
+  }) {
+    if (!integration.deletedAt) {
+      return false;
+    }
+    const token = await this._encryptionService
+      .decrypt(integration.token)
+      .catch(() => integration.token);
+    return /^[0-9a-f]{32}$/.test(token);
   }
 
   // md5 is deterministic, so a hashed rootInternalId can still be matched
@@ -1133,10 +1167,10 @@ export class IntegrationRepository {
       },
     });
 
-    for (const integration of integrations.filter(
-      (p) => !this.isErased(p)
-    )) {
-      await this.eraseIntegration(integration);
+    for (const integration of integrations) {
+      if (!(await this.isErased(integration))) {
+        await this.eraseIntegration(integration);
+      }
     }
   }
 

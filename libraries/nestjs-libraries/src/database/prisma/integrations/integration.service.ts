@@ -530,7 +530,7 @@ export class IntegrationService {
   }
 
   async deleteChannel(org: string, id: string) {
-    const integration = await this._integrationRepository.getIntegrationById(
+    const integration = await this._integrationRepository.getChannelForDelete(
       org,
       id
     );
@@ -545,11 +545,21 @@ export class IntegrationService {
     );
 
     if (integration && !integration.deletedAt && erase) {
-      await this.revokeToken(
-        integration.providerIdentifier,
-        integration.token,
-        integration.refreshToken
-      );
+      // revoking is best effort: tokens that cannot be decrypted still let
+      // the channel be removed
+      const tokens = await this._integrationRepository
+        .getIntegrationById(org, id)
+        .catch((err) => {
+          console.error('Could not read the tokens to revoke them', err);
+          return null;
+        });
+      if (tokens) {
+        await this.revokeToken(
+          integration.providerIdentifier,
+          tokens.token,
+          tokens.refreshToken
+        );
+      }
     }
 
     return this._integrationRepository.deleteChannel(org, id, erase);
