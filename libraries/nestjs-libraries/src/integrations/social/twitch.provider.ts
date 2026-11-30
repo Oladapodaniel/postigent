@@ -79,9 +79,9 @@ export class TwitchProvider extends SocialAbstract implements SocialProvider {
     codeVerifier: string;
     refresh?: string;
   }) {
-    const redirectUri = `${process.env.FRONTEND_URL}/integrations/social/twitch${
-      params.refresh ? `?refresh=${params.refresh}` : ''
-    }`;
+    // must match the redirect_uri sent by generateAuthUrl exactly; a
+    // reconnect's refresh id travels through redis (refresh:<state>)
+    const redirectUri = `${process.env.FRONTEND_URL}/integrations/social/twitch`;
 
     const tokenResponse = await this.fetch('https://id.twitch.tv/oauth2/token', {
       method: 'POST',

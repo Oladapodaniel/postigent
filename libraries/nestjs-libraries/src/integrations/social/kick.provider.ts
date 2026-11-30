@@ -96,9 +96,9 @@ export class KickProvider extends SocialAbstract implements SocialProvider {
     codeVerifier: string;
     refresh?: string;
   }) {
-    const redirectUri = `${process.env.FRONTEND_URL}/integrations/social/kick${
-      params.refresh ? `?refresh=${params.refresh}` : ''
-    }`;
+    // must match the redirect_uri sent by generateAuthUrl exactly; a
+    // reconnect's refresh id travels through redis (refresh:<state>)
+    const redirectUri = `${process.env.FRONTEND_URL}/integrations/social/kick`;
 
     const tokenResponse = await this.fetch('https://id.kick.com/oauth/token', {
       method: 'POST',
