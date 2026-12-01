@@ -1149,8 +1149,13 @@ export class PostsService {
           const instance = plainToInstance(provider.dto, settings, {
             enableImplicitConversion: false,
           });
+          // forbidUnknownValues off: a provider whose settings DTO has no
+          // rules (e.g. Kick) would otherwise fail with "an unknown value
+          // was passed to the validate function"; the instance is always
+          // built by plainToInstance above, so nothing unknown gets through
           const validationErrors = await validate(instance as object, {
             skipMissingProperties: false,
+            forbidUnknownValues: false,
           });
           settingsError = this.firstValidationError(validationErrors);
           valid = validationErrors.length === 0;
